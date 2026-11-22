@@ -1,0 +1,8 @@
+machina-go
+Copyright 2026 mech-machina
+
+This product includes software licensed under the Apache License 2.0 (see LICENSE).
+
+a2a/internal/proto/a2a/v1/a2a.proto, and the code generated from it under a2a/gen/, derive from
+the A2A (Agent2Agent) protocol definition published by the A2A Project
+(https://github.com/a2aproject/A2A), which is licensed under the Apache License 2.0.

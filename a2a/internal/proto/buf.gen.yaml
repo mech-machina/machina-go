@@ -1,0 +1,10 @@
+version: v2
+# Regenerate with: cd internal/proto && buf generate
+# (requires protoc-gen-go and protoc-gen-connect-go on PATH — see ../../README.md)
+plugins:
+  - local: protoc-gen-go
+    out: ../../gen
+    opt: paths=source_relative
+  - local: protoc-gen-connect-go
+    out: ../../gen
+    opt: paths=source_relative
