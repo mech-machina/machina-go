@@ -1,17 +1,36 @@
 # machina-go
 
-Generic Go building blocks for services that serve or call Connect-RPC APIs. Two independent
+Generic Go building blocks for services, mostly ones that serve or call Connect-RPC APIs. Three independent
 modules, each with its own `go.mod` and version tags:
 
 | Module | Import path | What it is |
 |---|---|---|
 | `rpc` | `github.com/mech-machina/machina-go/rpc` | Connect-RPC server plumbing: start/drain helpers, request logging, and a pluggable `Authenticator` interceptor. `rpc/authn` adds Ed25519 delegation-chain authentication: a caller proves its identity with a signed chain, and each hop can only narrow the granted scope. |
 | `a2a` | `github.com/mech-machina/machina-go/a2a` | Client and server for the [A2A (Agent2Agent)](https://github.com/a2aproject/A2A) protocol over Connect-RPC, built on `rpc`, with an optional JSON-RPC 2.0 adapter. |
+| `voice` | `github.com/mech-machina/machina-go/voice` | Caching HTTP relay for text-to-speech (Chatterbox or ElevenLabs), standard library only. |
 
 ```sh
 go get github.com/mech-machina/machina-go/rpc@latest
 go get github.com/mech-machina/machina-go/a2a@latest
+go get github.com/mech-machina/machina-go/voice@latest
 ```
+
+## voice
+
+```go
+relay, err := voice.New(voice.Config{
+	Upstream:     voice.ElevenLabs{APIKey: key},
+	CacheDir:     "/var/cache/voice",
+	DefaultVoice: voiceID,
+})
+if err != nil {
+	return err
+}
+mux.Handle("POST /v1/voice", requireAuth(relay.Handler()))
+```
+
+The handler does no authentication or rate limiting, and every cache miss may cost money at the
+provider, so wrap it in your own middleware. The cache has no size limit or eviction.
 
 Each package's design notes live in its doc comments (`rpc/doc.go`, `rpc/authn/doc.go`,
 `a2a/doc.go`) and `a2a/README.md`. `rpc/cmd/demo` is a runnable example.
@@ -21,6 +40,7 @@ Each package's design notes live in its doc comments (`rpc/doc.go`, `rpc/authn/d
 ```sh
 cd rpc && go build ./... && go vet ./... && go test ./...
 cd a2a && go build ./... && go vet ./... && go test ./...
+cd voice && go build ./... && go vet ./... && go test ./...
 ```
 
 `a2a/go.mod` carries a `replace` for `rpc` so a checkout builds without network access; consumers
