@@ -29,6 +29,13 @@ if err != nil {
 mux.Handle("POST /v1/voice", requireAuth(relay.Handler()))
 ```
 
+Each request may carry voice settings in `params` (`voice.ChatterboxParams` or
+`voice.ElevenLabsParams`, matching the upstream; unknown fields get a 400):
+
+```json
+{"text": "Get out!", "voice": "Abigail.wav", "params": {"temperature": 0.9, "speed_factor": 1.1}}
+```
+
 The handler does no authentication or rate limiting, and every cache miss may cost money at the
 provider, so wrap it in your own middleware. The cache has no size limit or eviction.
 

@@ -1,7 +1,7 @@
-// Package voice is a caching HTTP relay for a text-to-speech server: Chatterbox (OpenAI-compatible)
-// or ElevenLabs, see Upstream.
+// Package voice is a caching HTTP relay for a text-to-speech server: Chatterbox or ElevenLabs,
+// see Upstream.
 //
-// A request's text (with voice and the upstream's settings) is hashed with SHA-256; the hash names
+// A request's text (with voice, params and the upstream's settings) is hashed with SHA-256; the hash names
 // the audio file in an on-disk cache. A cache hit is served from disk, a miss is synthesized
 // upstream, stored and served.
 //
@@ -90,6 +90,9 @@ func New(cfg Config) (*Relay, error) {
 type Request struct {
 	Text  string `json:"text"`
 	Voice string `json:"voice,omitempty"`
+	// Params are the upstream's voice settings for this request: ChatterboxParams or
+	// ElevenLabsParams. Unknown fields are refused.
+	Params json.RawMessage `json:"params,omitempty"`
 }
 
 // Handler returns the handler to mount on a router: POST a JSON Request, get audio/wav back.
@@ -115,6 +118,13 @@ func (r *Relay) Handler() http.HandlerFunc {
 		if body.Voice == "" {
 			body.Voice = r.voice
 		}
+
+		params, err := r.upstream.Params(body.Params)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		body.Params = params
 
 		path := filepath.Join(r.dir, r.key(body)+audioExt)
 		state := "hit"
@@ -145,17 +155,19 @@ func (r *Relay) Handler() http.HandlerFunc {
 	}
 }
 
-// key is the hex SHA-256 of the upstream's ID, voice and text: changing any of them changes the audio.
+// key is the hex SHA-256 of the upstream's ID, voice, canonical params and text: changing any of
+// them changes the audio.
 func (r *Relay) key(b Request) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\x00%s\x00%s", r.upstream.ID(), b.Voice, b.Text)
+	// Params is compact JSON, which holds no NUL, so it cannot run into the text.
+	fmt.Fprintf(h, "%s\x00%s\x00%s\x00%s", r.upstream.ID(), b.Voice, b.Params, b.Text)
 	return hex.EncodeToString(h.Sum(nil))
 }
 
 // synthesize asks the upstream for audio and stores it at path atomically (temp file + rename), so a
 // concurrent identical request never reads a partial file.
 func (r *Relay) synthesize(ctx context.Context, b Request, path string) error {
-	audio, err := r.upstream.Speech(ctx, r.client, b.Text, b.Voice)
+	audio, err := r.upstream.Speech(ctx, r.client, b.Text, b.Voice, b.Params)
 	if err != nil {
 		return err
 	}

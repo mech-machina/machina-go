@@ -16,15 +16,19 @@ type Upstream interface {
 	// ID names every setting that shapes the audio (provider, model, seed, format). It is part of
 	// the cache key, so switching providers or models never serves the other's audio.
 	ID() string
+	// Params validates a request's params and returns them in a canonical form (nil when there
+	// are none), which is part of the cache key and is what Speech receives.
+	Params(raw json.RawMessage) (json.RawMessage, error)
 	// Speech returns WAV audio for text spoken in voice; the caller closes the body.
-	Speech(ctx context.Context, c *http.Client, text, voice string) (io.ReadCloser, error)
+	Speech(ctx context.Context, c *http.Client, text, voice string, params json.RawMessage) (io.ReadCloser, error)
 }
 
-// Chatterbox is an OpenAI-compatible Chatterbox server; voice is a voice file name.
+// Chatterbox is a Chatterbox TTS server, called on its /tts endpoint; voice is a predefined voice
+// file name.
 type Chatterbox struct {
 	// BaseURL is the server base URL, e.g. "http://localhost:8004".
 	BaseURL string
-	// Seed is sent upstream; zero means DefaultSeed.
+	// Seed is sent upstream when a request's params name none; zero means DefaultSeed.
 	Seed int
 }
 
@@ -36,21 +40,33 @@ func (u Chatterbox) seed() int {
 }
 
 // ID implements Upstream.
-func (u Chatterbox) ID() string { return fmt.Sprintf("chatterbox:%d", u.seed()) }
+func (u Chatterbox) ID() string { return fmt.Sprintf("chatterbox-tts:%d", u.seed()) }
+
+// Params implements Upstream with ChatterboxParams.
+func (u Chatterbox) Params(raw json.RawMessage) (json.RawMessage, error) {
+	return canonical[ChatterboxParams](raw)
+}
 
 // Speech implements Upstream.
-func (u Chatterbox) Speech(ctx context.Context, c *http.Client, text, voice string) (io.ReadCloser, error) {
-	payload, err := json.Marshal(map[string]any{
-		"model":           "chatterbox",
-		"input":           text,
-		"voice":           voice,
-		"response_format": "wav",
-		"seed":            u.seed(),
-	})
+func (u Chatterbox) Speech(ctx context.Context, c *http.Client, text, voice string, params json.RawMessage) (io.ReadCloser, error) {
+	body := map[string]any{}
+	if len(params) > 0 {
+		if err := json.Unmarshal(params, &body); err != nil {
+			return nil, err
+		}
+	}
+	if _, ok := body["seed"]; !ok {
+		body["seed"] = u.seed()
+	}
+	body["text"] = text
+	body["voice_mode"] = "predefined"
+	body["predefined_voice_id"] = voice
+	body["output_format"] = "wav"
+	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
-	return postJSON(ctx, c, strings.TrimRight(u.BaseURL, "/")+"/v1/audio/speech", nil, payload)
+	return postJSON(ctx, c, strings.TrimRight(u.BaseURL, "/")+"/tts", nil, payload)
 }
 
 const (
@@ -83,12 +99,21 @@ func (u ElevenLabs) model() string {
 // ID implements Upstream.
 func (u ElevenLabs) ID() string { return "elevenlabs:" + u.model() + ":" + elevenLabsFormat }
 
+// Params implements Upstream with ElevenLabsParams.
+func (u ElevenLabs) Params(raw json.RawMessage) (json.RawMessage, error) {
+	return canonical[ElevenLabsParams](raw)
+}
+
 // Speech implements Upstream.
-func (u ElevenLabs) Speech(ctx context.Context, c *http.Client, text, voice string) (io.ReadCloser, error) {
+func (u ElevenLabs) Speech(ctx context.Context, c *http.Client, text, voice string, params json.RawMessage) (io.ReadCloser, error) {
 	if voice == "" {
 		return nil, fmt.Errorf("elevenlabs needs a voice ID")
 	}
-	payload, err := json.Marshal(map[string]any{"text": text, "model_id": u.model()})
+	body := map[string]any{"text": text, "model_id": u.model()}
+	if len(params) > 0 {
+		body["voice_settings"] = params
+	}
+	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
