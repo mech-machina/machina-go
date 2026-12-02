@@ -36,6 +36,16 @@ Each request may carry voice settings in `params` (`voice.ChatterboxParams` or
 {"text": "Get out!", "voice": "Abigail.wav", "params": {"temperature": 0.9, "speed_factor": 1.1}}
 ```
 
+To run it as a standalone service behind static API keys (environment variables are listed in
+`voice/cmd/voiced/main.go`):
+
+```sh
+VOICE_API_KEYS=$KEY VOICE_PROVIDER=chatterbox VOICE_URL=http://localhost:8004 \
+VOICE_CACHE_DIR=/var/cache/voice go run github.com/mech-machina/machina-go/voice/cmd/voiced@latest
+
+curl -H "X-API-Key: $KEY" -d '{"text":"hello","voice":"Abigail.wav"}' localhost:8080/v1/voice -o out.wav
+```
+
 The handler does no authentication or rate limiting, and every cache miss may cost money at the
 provider, so wrap it in your own middleware. The cache has no size limit or eviction.
 
