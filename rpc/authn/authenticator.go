@@ -27,6 +27,16 @@ type TrustedAuthenticator struct {
 	// actually admit the call. Return an error (ideally a *connect.Error) to reject.
 	Authorize func(ctx context.Context, id *Identity) error
 
+	// Replay, if non-nil, refuses a request whose last link's nonce was already admitted and has
+	// not expired (ErrReplayed). Nil leaves replay unchecked. It runs after Authorize, so only
+	// authorized calls consume a nonce.
+	Replay *ReplayCache
+
+	// IdempotencyHeader, if non-empty, names the request header carrying the idempotency key
+	// (for Conduit, "Conduit-Idempotency-Key"); its value must equal the last link's signed
+	// "idem=" scope entry (VerifyIdempotencyKey), else ErrIdempotencyMismatch. Empty skips the check.
+	IdempotencyHeader string
+
 	// Clock lets tests pin time.Now; nil uses the real clock.
 	Clock func() time.Time
 }
@@ -52,6 +62,17 @@ func (t *TrustedAuthenticator) Authenticate(ctx context.Context, header http.Hea
 	}
 	if t.Authorize != nil {
 		if err := t.Authorize(ctx, id); err != nil {
+			return ctx, err
+		}
+	}
+	last := chain[len(chain)-1]
+	if t.IdempotencyHeader != "" {
+		if err := VerifyIdempotencyKey(last, header.Get(t.IdempotencyHeader)); err != nil {
+			return ctx, err
+		}
+	}
+	if t.Replay != nil {
+		if err := t.Replay.Admit(last, now); err != nil {
 			return ctx, err
 		}
 	}

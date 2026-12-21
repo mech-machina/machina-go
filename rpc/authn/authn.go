@@ -17,13 +17,12 @@ import (
 // canonical encoding (signingBytes), so an Assertion is self-contained: a verifier needs nothing
 // but Issuer's public key (which the caller supplies) to check it.
 type Assertion struct {
-	Issuer    ed25519.PublicKey // the signer's identity — a client's or a component's wallet key
-	Audience  string            // the intended recipient's identity (a2a.ServiceID) — empty means unrestricted
-	IssuedAt  time.Time
-	ExpiresAt time.Time
-	Nonce     [16]byte // caller-chosen; this package doesn't dedupe, a consumer wanting literal
-	// replay protection reads it against its own store — see doc.go
-	PrevDigest []byte // Digest() of the previous Assertion in the chain; nil for the chain's root
+	Issuer     ed25519.PublicKey // the signer's identity — a client's or a component's wallet key
+	Audience   string            // the intended recipient's identity (a2a.ServiceID) — empty means unrestricted
+	IssuedAt   time.Time
+	ExpiresAt  time.Time
+	Nonce      [16]byte // caller-chosen; ReplayCache dedupes it per Issuer when opted into — see doc.go
+	PrevDigest []byte   // Digest() of the previous Assertion in the chain; nil for the chain's root
 
 	// Scope is what this link (and, transitively, any link built on it) is allowed to do — nil
 	// means unrestricted. Once a chain sets a non-nil Scope, every later link's Scope MUST be a
