@@ -41,10 +41,26 @@
 // and compares. This only ever binds ONE hop's own payload — each link in a multi-hop chain
 // makes its own onward call with its own body, so there is no single "the chain's payload."
 //
+// # Replay and idempotency binding (opt-in)
+//
+// A captured request replays until its assertion expires. Set TrustedAuthenticator.Replay to a
+// ReplayCache (NewReplayCache) and the last link's (Issuer, Nonce) is admitted once: a second
+// presentation returns ErrReplayed, which rpc.NewAuthInterceptor maps to Unauthenticated like
+// any other rejection. Entries live until the assertion's ExpiresAt, so retention always covers
+// the assertion's lifetime; memory is capped and a full cache fails closed (ErrReplayCacheFull).
+// The cache is in-memory and per process: replicas need a shared store of their own. Callers
+// that leave Replay nil are unchanged.
+//
+// A signer may also sign an idempotency key into Scope as "idem=<key>" (IdempotencyScopePrefix).
+// Set TrustedAuthenticator.IdempotencyHeader to the header carrying the key and the request is
+// refused (ErrIdempotencyMismatch) unless the header equals the signed entry; VerifyIdempotencyKey
+// is the same check for callers that verify by hand. Without it a replayed assertion could be
+// paired with a different key and slip past a handler's idempotency table.
+//
 // # What this deliberately still does not do
 //
-// No revocation, no replay cache (each Assertion carries a Nonce field for a consumer that
-// wants to dedupe against a store; this package doesn't run one), and no authorization
+// No revocation, no replay protection unless asked for (see "Replay and idempotency binding"
+// below; VerifyChain itself stays stateless), and no authorization
 // decision — VerifyChain proves a chain is internally consistent, unexpired, and non-broadening,
 // never whether the resulting identity is *allowed* to do what it's asking. That's the same
 // split authentication seams conventionally make: mechanics here, policy at the call site. TrustedAuthenticator (authenticator.go)
