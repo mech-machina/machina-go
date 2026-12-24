@@ -5,7 +5,7 @@ modules, each with its own `go.mod` and version tags:
 
 | Module | Import path | What it is |
 |---|---|---|
-| `rpc` | `github.com/mech-machina/machina-go/rpc` | Connect-RPC server plumbing: start/drain helpers, request logging, and a pluggable `Authenticator` interceptor. `rpc/authn` adds Ed25519 delegation-chain authentication: a caller proves its identity with a signed chain, and each hop can only narrow the granted scope. |
+| `rpc` | `github.com/mech-machina/machina-go/rpc` | Connect-RPC server plumbing: start/drain helpers, request logging, and a pluggable `Authenticator` interceptor. `rpc/authn` adds Ed25519 delegation-chain authentication: a caller proves its identity with a signed chain, and each hop can only narrow the granted scope. `rpc/callerauth` authenticates a caller by a signature over each request, optionally against a registry of an account's device keys. |
 | `a2a` | `github.com/mech-machina/machina-go/a2a` | Client and server for the [A2A (Agent2Agent)](https://github.com/a2aproject/A2A) protocol over Connect-RPC, built on `rpc`, with an optional JSON-RPC 2.0 adapter. |
 | `voice` | `github.com/mech-machina/machina-go/voice` | Caching HTTP relay for text-to-speech (Chatterbox or ElevenLabs), standard library only. |
 
